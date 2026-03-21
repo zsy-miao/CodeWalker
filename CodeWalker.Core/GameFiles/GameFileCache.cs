@@ -83,6 +83,7 @@ namespace CodeWalker.GameFiles
         public Dictionary<uint, World.TimecycleMod> TimeCycleModsDict = new Dictionary<uint, World.TimecycleMod>();
 
         public Dictionary<MetaHash, VehicleInitData> VehiclesInitDict { get; set; }
+        public Dictionary<MetaHash, CVehicleModelInfoVariation_418053801> CarVariationsDict { get; set; }
         public Dictionary<MetaHash, CPedModelInfo__InitData> PedsInitDict { get; set; }
         public Dictionary<MetaHash, PedFile> PedVariationsDict { get; set; }
         public Dictionary<MetaHash, Dictionary<MetaHash, RpfFileEntry>> PedDrawableDicts { get; set; }
@@ -1593,6 +1594,7 @@ namespace CodeWalker.GameFiles
 
 
             VehiclesInitDict = allVehicles;
+            CarVariationsDict = allCarVariationsDict;
 
         }
 

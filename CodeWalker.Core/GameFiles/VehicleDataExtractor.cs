@@ -15,6 +15,7 @@ namespace CodeWalker.GameFiles
         public GameConfigExport GameConfig;
         public CarVariationsExport CarVariations;
         public FragmentHeaderExport FragmentHeader;
+        public HandlingExport Handling;
         public LightExport[] Lights;
         public TextureEntry[] Textures;
     }
@@ -215,11 +216,92 @@ namespace CodeWalker.GameFiles
         public string RelativePath;
     }
 
+    public class HandlingExport
+    {
+        public string HandlingName;
+        // Body
+        public float Mass;
+        public float InitialDragCoeff;
+        public float PercentSubmerged;
+        public float[] CentreOfMassOffset;
+        public float[] InertiaMultiplier;
+        // Transmission
+        public float DriveBiasFront;
+        public int InitialDriveGears;
+        public float InitialDriveForce;
+        public float DriveInertia;
+        public float ClutchChangeRateScaleUpShift;
+        public float ClutchChangeRateScaleDownShift;
+        public float InitialDriveMaxFlatVel;
+        // Brakes
+        public float BrakeForce;
+        public float BrakeBiasFront;
+        public float HandBrakeForce;
+        // Steering
+        public float SteeringLock;
+        // Traction
+        public float TractionCurveMax;
+        public float TractionCurveMin;
+        public float TractionCurveLateral;
+        public float TractionSpringDeltaMax;
+        public float LowSpeedTractionLossMult;
+        public float CamberStiffness;
+        public float TractionBiasFront;
+        public float TractionLossMult;
+        // Suspension
+        public float SuspensionForce;
+        public float SuspensionCompDamp;
+        public float SuspensionReboundDamp;
+        public float SuspensionUpperLimit;
+        public float SuspensionLowerLimit;
+        public float SuspensionRaise;
+        public float SuspensionBiasFront;
+        // Anti-roll
+        public float AntiRollBarForce;
+        public float AntiRollBarBiasFront;
+        public float RollCentreHeightFront;
+        public float RollCentreHeightRear;
+        // Damage
+        public float CollisionDamageMult;
+        public float WeaponDamageMult;
+        public float DeformationDamageMult;
+        public float EngineDamageMult;
+        // Misc
+        public float PetrolTankVolume;
+        public float OilVolume;
+        public float SeatOffsetDistX;
+        public float SeatOffsetDistY;
+        public float SeatOffsetDistZ;
+        public int MonetaryValue;
+        // Flags
+        public string ModelFlags;
+        public string HandlingFlags;
+        public string DamageFlags;
+        // AI
+        public string AIHandling;
+        // Newer fields
+        public float WeaponDamageScaledToVehHealthMult;
+        public float DownforceModifier;
+        public float PopUpLightRotation;
+        public float RocketBoostCapacity;
+        public float BoostMaxSpeed;
+        // Sub handling data
+        public SubHandlingExport[] SubHandlingData;
+        // Extra fields
+        public Dictionary<string, string> ExtraFields;
+    }
+
+    public class SubHandlingExport
+    {
+        public string Type;
+        public Dictionary<string, object> Data;
+    }
+
     #endregion
 
     public static class VehicleDataExtractor
     {
-        public static VehicleExportData Extract(VehicleInitData initData, YftFile yft, CVehicleModelInfoVariation_418053801 carVar = null)
+        public static VehicleExportData Extract(VehicleInitData initData, YftFile yft, CVehicleModelInfoVariation_418053801 carVar = null, CHandlingDataItem handling = null)
         {
             var data = new VehicleExportData();
 
@@ -228,6 +310,9 @@ namespace CodeWalker.GameFiles
 
             if (carVar != null)
                 data.CarVariations = ExtractCarVariations(carVar);
+
+            if (handling != null)
+                data.Handling = ExtractHandling(handling);
 
             if (yft?.Fragment != null)
             {
@@ -290,11 +375,12 @@ namespace CodeWalker.GameFiles
         {
             var jw = new JsonWriter(prettyPrint);
             jw.BeginObject();
-            jw.KeyValue("schemaVersion", 2);
+            jw.KeyValue("schemaVersion", 3);
 
             WriteGameConfig(jw, data.GameConfig);
             WriteCarVariations(jw, data.CarVariations);
             WriteFragmentHeader(jw, data.FragmentHeader);
+            WriteHandling(jw, data.Handling);
             WriteLights(jw, data.Lights);
             WriteTextures(jw, data.Textures);
 
@@ -550,6 +636,90 @@ namespace CodeWalker.GameFiles
 
         #endregion
 
+        #region Handling Extraction
+
+        private static HandlingExport ExtractHandling(CHandlingDataItem h)
+        {
+            var export = new HandlingExport
+            {
+                HandlingName = h.handlingName,
+                Mass = h.fMass,
+                InitialDragCoeff = h.fInitialDragCoeff,
+                PercentSubmerged = h.fPercentSubmerged,
+                CentreOfMassOffset = new float[] { h.vecCentreOfMassOffsetX, h.vecCentreOfMassOffsetY, h.vecCentreOfMassOffsetZ },
+                InertiaMultiplier = new float[] { h.vecInertiaMultiplierX, h.vecInertiaMultiplierY, h.vecInertiaMultiplierZ },
+                DriveBiasFront = h.fDriveBiasFront,
+                InitialDriveGears = h.nInitialDriveGears,
+                InitialDriveForce = h.fInitialDriveForce,
+                DriveInertia = h.fDriveInertia,
+                ClutchChangeRateScaleUpShift = h.fClutchChangeRateScaleUpShift,
+                ClutchChangeRateScaleDownShift = h.fClutchChangeRateScaleDownShift,
+                InitialDriveMaxFlatVel = h.fInitialDriveMaxFlatVel,
+                BrakeForce = h.fBrakeForce,
+                BrakeBiasFront = h.fBrakeBiasFront,
+                HandBrakeForce = h.fHandBrakeForce,
+                SteeringLock = h.fSteeringLock,
+                TractionCurveMax = h.fTractionCurveMax,
+                TractionCurveMin = h.fTractionCurveMin,
+                TractionCurveLateral = h.fTractionCurveLateral,
+                TractionSpringDeltaMax = h.fTractionSpringDeltaMax,
+                LowSpeedTractionLossMult = h.fLowSpeedTractionLossMult,
+                CamberStiffness = h.fCamberStiffnesss,
+                TractionBiasFront = h.fTractionBiasFront,
+                TractionLossMult = h.fTractionLossMult,
+                SuspensionForce = h.fSuspensionForce,
+                SuspensionCompDamp = h.fSuspensionCompDamp,
+                SuspensionReboundDamp = h.fSuspensionReboundDamp,
+                SuspensionUpperLimit = h.fSuspensionUpperLimit,
+                SuspensionLowerLimit = h.fSuspensionLowerLimit,
+                SuspensionRaise = h.fSuspensionRaise,
+                SuspensionBiasFront = h.fSuspensionBiasFront,
+                AntiRollBarForce = h.fAntiRollBarForce,
+                AntiRollBarBiasFront = h.fAntiRollBarBiasFront,
+                RollCentreHeightFront = h.fRollCentreHeightFront,
+                RollCentreHeightRear = h.fRollCentreHeightRear,
+                CollisionDamageMult = h.fCollisionDamageMult,
+                WeaponDamageMult = h.fWeaponDamageMult,
+                DeformationDamageMult = h.fDeformationDamageMult,
+                EngineDamageMult = h.fEngineDamageMult,
+                PetrolTankVolume = h.fPetrolTankVolume,
+                OilVolume = h.fOilVolume,
+                SeatOffsetDistX = h.fSeatOffsetDistX,
+                SeatOffsetDistY = h.fSeatOffsetDistY,
+                SeatOffsetDistZ = h.fSeatOffsetDistZ,
+                MonetaryValue = h.nMonetaryValue,
+                ModelFlags = h.strModelFlags,
+                HandlingFlags = h.strHandlingFlags,
+                DamageFlags = h.strDamageFlags,
+                AIHandling = h.AIHandling,
+                WeaponDamageScaledToVehHealthMult = h.fWeaponDamageScaledToVehHealthMult,
+                DownforceModifier = h.fDownforceModifier,
+                PopUpLightRotation = h.fPopUpLightRotation,
+                RocketBoostCapacity = h.fRocketBoostCapacity,
+                BoostMaxSpeed = h.fBoostMaxSpeed,
+            };
+
+            if (h.SubHandlingData != null && h.SubHandlingData.Count > 0)
+            {
+                export.SubHandlingData = new SubHandlingExport[h.SubHandlingData.Count];
+                for (int i = 0; i < h.SubHandlingData.Count; i++)
+                {
+                    export.SubHandlingData[i] = new SubHandlingExport
+                    {
+                        Type = h.SubHandlingData[i].Type,
+                        Data = h.SubHandlingData[i].Values,
+                    };
+                }
+            }
+
+            if (h.ExtraFields != null && h.ExtraFields.Count > 0)
+                export.ExtraFields = h.ExtraFields;
+
+            return export;
+        }
+
+        #endregion
+
         #region Helpers
 
         private static float[] Vec3(Vector3 v) => new float[] { v.X, v.Y, v.Z };
@@ -765,6 +935,126 @@ namespace CodeWalker.GameFiles
             jw.KeyValue("boundingSphereRadius", fh.BoundingSphereRadius);
             jw.KeyValue("gravityFactor", fh.GravityFactor);
             jw.KeyValue("buoyancyFactor", fh.BuoyancyFactor);
+            jw.EndObject();
+        }
+
+        private static void WriteHandling(JsonWriter jw, HandlingExport h)
+        {
+            if (h == null) { jw.KeyValue("handling", (string)null); return; }
+            jw.Key("handling");
+            jw.BeginObject();
+
+            jw.KeyValue("handlingName", h.HandlingName);
+            // Body
+            jw.KeyValue("mass", h.Mass);
+            jw.KeyValue("initialDragCoeff", h.InitialDragCoeff);
+            jw.KeyValue("percentSubmerged", h.PercentSubmerged);
+            jw.KeyFloatArray("centreOfMassOffset", h.CentreOfMassOffset);
+            jw.KeyFloatArray("inertiaMultiplier", h.InertiaMultiplier);
+            // Transmission
+            jw.KeyValue("driveBiasFront", h.DriveBiasFront);
+            jw.KeyValue("initialDriveGears", h.InitialDriveGears);
+            jw.KeyValue("initialDriveForce", h.InitialDriveForce);
+            jw.KeyValue("driveInertia", h.DriveInertia);
+            jw.KeyValue("clutchChangeRateScaleUpShift", h.ClutchChangeRateScaleUpShift);
+            jw.KeyValue("clutchChangeRateScaleDownShift", h.ClutchChangeRateScaleDownShift);
+            jw.KeyValue("initialDriveMaxFlatVel", h.InitialDriveMaxFlatVel);
+            // Brakes
+            jw.KeyValue("brakeForce", h.BrakeForce);
+            jw.KeyValue("brakeBiasFront", h.BrakeBiasFront);
+            jw.KeyValue("handBrakeForce", h.HandBrakeForce);
+            // Steering
+            jw.KeyValue("steeringLock", h.SteeringLock);
+            // Traction
+            jw.KeyValue("tractionCurveMax", h.TractionCurveMax);
+            jw.KeyValue("tractionCurveMin", h.TractionCurveMin);
+            jw.KeyValue("tractionCurveLateral", h.TractionCurveLateral);
+            jw.KeyValue("tractionSpringDeltaMax", h.TractionSpringDeltaMax);
+            jw.KeyValue("lowSpeedTractionLossMult", h.LowSpeedTractionLossMult);
+            jw.KeyValue("camberStiffness", h.CamberStiffness);
+            jw.KeyValue("tractionBiasFront", h.TractionBiasFront);
+            jw.KeyValue("tractionLossMult", h.TractionLossMult);
+            // Suspension
+            jw.KeyValue("suspensionForce", h.SuspensionForce);
+            jw.KeyValue("suspensionCompDamp", h.SuspensionCompDamp);
+            jw.KeyValue("suspensionReboundDamp", h.SuspensionReboundDamp);
+            jw.KeyValue("suspensionUpperLimit", h.SuspensionUpperLimit);
+            jw.KeyValue("suspensionLowerLimit", h.SuspensionLowerLimit);
+            jw.KeyValue("suspensionRaise", h.SuspensionRaise);
+            jw.KeyValue("suspensionBiasFront", h.SuspensionBiasFront);
+            // Anti-roll
+            jw.KeyValue("antiRollBarForce", h.AntiRollBarForce);
+            jw.KeyValue("antiRollBarBiasFront", h.AntiRollBarBiasFront);
+            jw.KeyValue("rollCentreHeightFront", h.RollCentreHeightFront);
+            jw.KeyValue("rollCentreHeightRear", h.RollCentreHeightRear);
+            // Damage
+            jw.KeyValue("collisionDamageMult", h.CollisionDamageMult);
+            jw.KeyValue("weaponDamageMult", h.WeaponDamageMult);
+            jw.KeyValue("deformationDamageMult", h.DeformationDamageMult);
+            jw.KeyValue("engineDamageMult", h.EngineDamageMult);
+            // Misc
+            jw.KeyValue("petrolTankVolume", h.PetrolTankVolume);
+            jw.KeyValue("oilVolume", h.OilVolume);
+            jw.KeyValue("seatOffsetDistX", h.SeatOffsetDistX);
+            jw.KeyValue("seatOffsetDistY", h.SeatOffsetDistY);
+            jw.KeyValue("seatOffsetDistZ", h.SeatOffsetDistZ);
+            jw.KeyValue("monetaryValue", h.MonetaryValue);
+            // Flags
+            jw.KeyValue("modelFlags", h.ModelFlags);
+            jw.KeyValue("handlingFlags", h.HandlingFlags);
+            jw.KeyValue("damageFlags", h.DamageFlags);
+            // AI
+            jw.KeyValue("aiHandling", h.AIHandling);
+            // Newer fields
+            jw.KeyValue("weaponDamageScaledToVehHealthMult", h.WeaponDamageScaledToVehHealthMult);
+            jw.KeyValue("downforceModifier", h.DownforceModifier);
+            jw.KeyValue("popUpLightRotation", h.PopUpLightRotation);
+            jw.KeyValue("rocketBoostCapacity", h.RocketBoostCapacity);
+            jw.KeyValue("boostMaxSpeed", h.BoostMaxSpeed);
+
+            // SubHandlingData
+            if (h.SubHandlingData == null)
+            {
+                jw.KeyValue("subHandlingData", (string)null);
+            }
+            else
+            {
+                jw.Key("subHandlingData");
+                jw.BeginArray();
+                foreach (var sub in h.SubHandlingData)
+                {
+                    jw.BeginObject();
+                    jw.KeyValue("type", sub.Type);
+                    jw.Key("data");
+                    jw.BeginObject();
+                    if (sub.Data != null)
+                    {
+                        foreach (var kvp in sub.Data)
+                        {
+                            if (kvp.Value is float fv) jw.KeyValue(kvp.Key, fv);
+                            else if (kvp.Value is int iv) jw.KeyValue(kvp.Key, iv);
+                            else if (kvp.Value is float[] arr) jw.KeyFloatArray(kvp.Key, arr);
+                            else jw.KeyValue(kvp.Key, kvp.Value?.ToString());
+                        }
+                    }
+                    jw.EndObject();
+                    jw.EndObject();
+                }
+                jw.EndArray();
+            }
+
+            // Extra fields
+            if (h.ExtraFields != null && h.ExtraFields.Count > 0)
+            {
+                jw.Key("extraFields");
+                jw.BeginObject();
+                foreach (var kvp in h.ExtraFields)
+                {
+                    jw.KeyValue(kvp.Key, kvp.Value);
+                }
+                jw.EndObject();
+            }
+
             jw.EndObject();
         }
 

@@ -17,6 +17,9 @@ dotnet build CodeWalker/CodeWalker.csproj
 
 # Build release
 dotnet build CodeWalker.sln -c Release
+
+# Build VehicleExtractor CLI (standalone, only depends on Core)
+dotnet build CodeWalker.VehicleExtractor/CodeWalker.VehicleExtractor.csproj
 ```
 
 **Note:** `CodeWalker.Shaders` is a native C++ HLSL project (vcxproj, toolset v143). It compiles HLSL to `.cso` bytecode in the `Shaders/` directory. Building it requires the Visual Studio C++ workload and Windows SDK. The rest of the solution is C#.
@@ -40,8 +43,9 @@ Thin launcher executables (reference main CodeWalker project, just run a specifi
 - `CodeWalker.RPFExplorer` → ExploreForm
 - `CodeWalker.Gen9Converter` → ConvertAssetsForm
 
-Standalone app (references Core + WinForms only, no 3D rendering):
-- `CodeWalker.ModManager` — mod installation/management tool (active WIP)
+Standalone apps:
+- `CodeWalker.ModManager` — mod installation/management tool (active WIP, references Core + WinForms)
+- `CodeWalker.VehicleExtractor` — CLI tool for extracting vehicle data to JSON (net6.0, references Core only, no UI). See `CodeWalker.VehicleExtractor/README.md` for full docs.
 
 ### Core Data Pipeline
 
@@ -63,6 +67,7 @@ Disk (.rpf archives)
 - **GameFiles/RpfFile.cs** + **RpfManager.cs** — RPF archive parsing and scanning.
 - **GameFiles/GameFileCache.cs** — Central cache that owns all loaded game data; key entry point for any code needing game assets.
 - **World/** — World-space domain objects: Space (spatial queries), Entity, Camera, Scenarios, Timecycle, Weather, Water, etc.
+- **GameFiles/VehicleDataExtractor.cs** — Extracts complete vehicle data (metadata + fragment/drawable/physics/bounds/lights) into POCO models with built-in JSON serializer. Used by `CodeWalker.VehicleExtractor` CLI.
 - **Utils/** — Math types (Vectors, Matrices, Quaternions, BoundingBoxes), TriangleBVH, GTACrypto, FBX conversion.
 
 ### Main App (CodeWalker/) Key Areas

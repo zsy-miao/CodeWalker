@@ -84,6 +84,7 @@ namespace CodeWalker.GameFiles
 
         public Dictionary<MetaHash, VehicleInitData> VehiclesInitDict { get; set; }
         public Dictionary<MetaHash, CVehicleModelInfoVariation_418053801> CarVariationsDict { get; set; }
+        public Dictionary<string, CHandlingDataItem> HandlingDataDict { get; set; }
         public Dictionary<MetaHash, CPedModelInfo__InitData> PedsInitDict { get; set; }
         public Dictionary<MetaHash, PedFile> PedVariationsDict { get; set; }
         public Dictionary<MetaHash, Dictionary<MetaHash, RpfFileEntry>> PedDrawableDicts { get; set; }
@@ -1509,6 +1510,7 @@ namespace CodeWalker.GameFiles
             var allCarVariations = new List<CarVariationsFile>();
             var allCarVariationsDict = new Dictionary<MetaHash, CVehicleModelInfoVariation_418053801>();
             var allVehicleLayouts = new List<VehicleLayoutsFile>();
+            var allHandlingData = new Dictionary<string, CHandlingDataItem>();
 
             var addVehicleFiles = new Action<IEnumerable<RpfFile>>((from) =>
             {
@@ -1571,6 +1573,20 @@ namespace CodeWalker.GameFiles
                                 { }
                                 allVehicleLayouts.Add(lf);
                             }
+                            if (entry.NameLower == "handling.meta" || entry.NameLower == "handling.ymt")
+                            {
+                                var hf = RpfMan.GetFile<HandlingFile>(entry);
+                                if (hf?.HandlingItems != null)
+                                {
+                                    foreach (var hd in hf.HandlingItems)
+                                    {
+                                        if (!string.IsNullOrEmpty(hd.handlingName))
+                                        {
+                                            allHandlingData[hd.handlingName.ToUpperInvariant()] = hd;
+                                        }
+                                    }
+                                }
+                            }
                         }
 #if !DEBUG
                         catch (Exception ex)
@@ -1595,6 +1611,7 @@ namespace CodeWalker.GameFiles
 
             VehiclesInitDict = allVehicles;
             CarVariationsDict = allCarVariationsDict;
+            HandlingDataDict = allHandlingData;
 
         }
 

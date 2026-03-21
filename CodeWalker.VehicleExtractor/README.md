@@ -25,14 +25,14 @@ GTA="D:/SteamLibrary/steamapps/common/Grand Theft Auto V"
 # List all available vehicles (TSV: name, type, class, make)
 dotnet run --project CodeWalker.VehicleExtractor -- -g "$GTA" --list
 
-# Extract one vehicle JSON to stdout (pipe to jq, file, etc.)
-dotnet run --project CodeWalker.VehicleExtractor -- -g "$GTA" -q adder
+# Extract vehicles (full format is the default when -o is set)
+dotnet run --project CodeWalker.VehicleExtractor -- -g "$GTA" -o ./output adder zentorno
 
-# Full extraction: JSON + YFT XML + DDS textures per vehicle
-dotnet run --project CodeWalker.VehicleExtractor -- -g "$GTA" --format full -o ./output adder zentorno
-
-# Extract all vehicles as JSON files
+# Extract all vehicles (full format: JSON + YFT XML + DDS textures)
 dotnet run --project CodeWalker.VehicleExtractor -- -g "$GTA" -o ./all --all
+
+# Metadata-only JSON to stdout (for quick queries, pipe to jq)
+dotnet run --project CodeWalker.VehicleExtractor -- -g "$GTA" -q adder
 ```
 
 ## CLI Reference
@@ -44,8 +44,8 @@ VehicleExtractor --gta <path> [options] [vehicle_names...]
 | Flag | Short | Description |
 |------|-------|-------------|
 | `--gta <path>` | `-g` | **(Required)** GTA V installation folder |
-| `--output <path>` | `-o` | Output folder. If omitted, writes JSON to stdout |
-| `--format <json\|full>` | | `json` (default): one JSON per vehicle. `full`: directory per vehicle (JSON + XML + DDS) |
+| `--output <path>` | `-o` | Output folder (recommended). If omitted, writes JSON to stdout |
+| `--format <full\|json>` | | `full` (default with `-o`): directory per vehicle (JSON + YFT XML + DDS). `json`: metadata-only, no 3D data (default to stdout) |
 | `--no-textures` | | Skip DDS texture export in `full` mode |
 | `--vehicle <name>` | `-v` | Vehicle to extract (repeatable) |
 | `--all` | `-a` | Extract all vehicles |

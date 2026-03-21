@@ -25,7 +25,7 @@ namespace VehicleExtractor
             string filterType = null;
             string filterClass = null;
             bool quiet = false;
-            string format = "json"; // "json" or "full"
+            string format = null; // null = auto-detect, "json" or "full"
             bool noTextures = false;
 
             for (int i = 0; i < args.Length; i++)
@@ -77,6 +77,11 @@ namespace VehicleExtractor
                 }
             }
 
+            // Auto-detect format: stdout defaults to json, file output defaults to full
+            if (format == null)
+            {
+                format = string.IsNullOrEmpty(outputFolder) ? "json" : "full";
+            }
             if (format != "json" && format != "full")
             {
                 Error($"Unknown format: {format}. Use 'json' or 'full'.");
@@ -229,8 +234,19 @@ namespace VehicleExtractor
                     CVehicleModelInfoVariation_418053801 carVar = null;
                     gfc.CarVariationsDict?.TryGetValue(modelHash, out carVar);
 
+                    // Lookup handling data
+                    CHandlingDataItem handlingData = null;
+                    if (!string.IsNullOrEmpty(vid.handlingId))
+                    {
+                        gfc.HandlingDataDict?.TryGetValue(vid.handlingId.ToUpperInvariant(), out handlingData);
+                    }
+                    if (handlingData == null)
+                    {
+                        Log(quiet, $"  WARNING: No handling data for handlingId '{vid.handlingId}'");
+                    }
+
                     // Extract data
-                    var data = VehicleDataExtractor.Extract(vid, yft, carVar);
+                    var data = VehicleDataExtractor.Extract(vid, yft, carVar, handlingData);
 
                     if (format == "full" && !toStdout)
                     {
@@ -302,17 +318,28 @@ namespace VehicleExtractor
         {
             Console.WriteLine(@"VehicleExtractor - GTA V Vehicle Data Extraction CLI (v2)
 
+Extract complete vehicle data from GTA V game files. Outputs structured
+metadata (JSON) and full 3D model data (YFT XML + DDS textures) suitable
+for vehicle reconstruction in external engines.
+
 USAGE:
-  VehicleExtractor --gta <path> [options] [vehicle_names...]
+  VehicleExtractor --gta <path> -o <output> [options] [vehicle_names...]
 
 REQUIRED:
   --gta, -g <path>       Path to GTA V installation folder
 
 OUTPUT:
-  --output, -o <path>    Output folder. If omitted, outputs JSON to stdout
-  --format <json|full>   Output format (default: json)
-                         json: single JSON per vehicle (metadata + lights)
-                         full: directory per vehicle (JSON + YFT XML + DDS textures)
+  --output, -o <path>    Output folder (recommended). If omitted, prints JSON to stdout
+  --format <full|json>   Output format:
+                           full : [DEFAULT when -o is set] one directory per vehicle with:
+                                  vehicle.json     - structured metadata (87 config fields,
+                                                     lights, textures, car variations)
+                                  fragment.yft.xml - lossless 3D data (mesh, skeleton,
+                                                     physics, collision, materials)
+                                  textures/*.dds   - embedded texture files
+                           json : metadata-only, one .json per vehicle (no 3D data).
+                                  Use only when you specifically don't need mesh/physics.
+                                  [DEFAULT when writing to stdout]
   --no-textures          Skip DDS texture export in full mode
 
 VEHICLE SELECTION:
@@ -338,17 +365,20 @@ EXAMPLES:
   # List all vehicles
   VehicleExtractor -g ""C:\GTA V"" --list
 
-  # Extract one vehicle JSON to stdout
-  VehicleExtractor -g ""C:\GTA V"" -q adder
+  # Extract vehicles with full data (default when -o is set)
+  VehicleExtractor -g ""C:\GTA V"" -o ./output adder zentorno
 
-  # Extract full data (JSON + XML + textures) to directory
-  VehicleExtractor -g ""C:\GTA V"" --format full -o ./output adder zentorno
-
-  # Extract all vehicles as JSON files
+  # Extract all vehicles (full format: JSON + YFT XML + textures)
   VehicleExtractor -g ""C:\GTA V"" -o ./all_vehicles --all
 
-  # Extract all SUVs with full format
-  VehicleExtractor -g ""C:\GTA V"" --format full -o ./suvs --all --class SUV");
+  # Metadata-only JSON to stdout (for quick queries, pipe to jq)
+  VehicleExtractor -g ""C:\GTA V"" -q adder | jq '.gameConfig.flags'
+
+  # Metadata-only JSON files (explicitly skip 3D data)
+  VehicleExtractor -g ""C:\GTA V"" --format json -o ./metadata --all
+
+  # Extract all SUVs
+  VehicleExtractor -g ""C:\GTA V"" -o ./suvs --all --class SUV");
         }
     }
 }

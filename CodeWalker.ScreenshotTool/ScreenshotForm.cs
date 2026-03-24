@@ -48,7 +48,7 @@ namespace CodeWalker.ScreenshotTool
             Renderer.renderskeletons = false;
             Renderer.renderskydome = false;
             Renderer.renderfragwindows = false;
-            Renderer.SelectionFlagsTestAll = true;
+            Renderer.SelectionFlagsTestAll = false;
 
         }
 

@@ -23,6 +23,9 @@ dotnet build CodeWalker.VehicleExtractor/CodeWalker.VehicleExtractor.csproj
 
 # Build RpfExtractor CLI (standalone, only depends on Core)
 dotnet build CodeWalker.RpfExtractor/CodeWalker.RpfExtractor.csproj
+
+# Build ScreenshotTool CLI (depends on Core + main app for DX11 renderer)
+dotnet build CodeWalker.ScreenshotTool/CodeWalker.ScreenshotTool.csproj
 ```
 
 **Note:** `CodeWalker.Shaders` is a native C++ HLSL project (vcxproj, toolset v143). It compiles HLSL to `.cso` bytecode in the `Shaders/` directory. Building it requires the Visual Studio C++ workload and Windows SDK. The rest of the solution is C#.
@@ -50,6 +53,7 @@ Standalone apps:
 - `CodeWalker.ModManager` — mod installation/management tool (active WIP, references Core + WinForms)
 - `CodeWalker.VehicleExtractor` — CLI tool for extracting vehicle data to JSON (net6.0, references Core only, no UI). See `CodeWalker.VehicleExtractor/README.md` for full docs.
 - `CodeWalker.RpfExtractor` — CLI tool for listing/extracting files from RPF archives (net6.0, references Core only, no UI). AI-friendly: clean stdout/stderr separation, fail-fast errors. See `CodeWalker.RpfExtractor/README.md` for full docs.
+- `CodeWalker.ScreenshotTool` — CLI tool for rendering vehicle models and capturing PNG screenshots (net48, references Core + main app for DX11 renderer). Two-stage workflow: `list` discovers vehicles, `screenshot` captures 5 angles. Requires GPU. See `CodeWalker.ScreenshotTool/README.md` for full docs.
 
 ### Core Data Pipeline
 

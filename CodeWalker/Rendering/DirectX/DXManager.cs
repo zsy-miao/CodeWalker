@@ -39,6 +39,23 @@ namespace CodeWalker.Rendering
         private ViewportF Viewport;
         private bool autoStartLoop = false;
 
+        public void SetMultisampleCount(int count)
+        {
+            multisamplecount = count;
+            multisamplequality = 0;
+        }
+        public void SetClearColor(Color color)
+        {
+            clearcolour = color;
+        }
+        public void RenderSingleFrame()
+        {
+            context.OutputMerger.SetRenderTargets(depthview, targetview);
+            context.Rasterizer.SetViewport(Viewport);
+            ClearRenderTarget(context);
+            dxform.RenderScene(context);
+        }
+
         public bool Init(DXForm form, bool autostart = true)
         {
             dxform = form;

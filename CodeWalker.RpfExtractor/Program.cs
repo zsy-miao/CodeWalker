@@ -33,6 +33,7 @@ namespace RpfExtractor
                         break;
                     case "list":
                     case "extract":
+                    case "list-textures":
                         subcommand = args[i];
                         subcommandIndex = i + 1;
                         i = args.Length; // stop global parsing
@@ -40,7 +41,7 @@ namespace RpfExtractor
                     default:
                         if (!args[i].StartsWith("-"))
                         {
-                            Error($"Unknown command: {args[i]}. Use 'list' or 'extract'.");
+                            Error($"Unknown command: {args[i]}. Use 'list', 'extract', or 'list-textures'.");
                             return 1;
                         }
                         Error($"Unknown option: {args[i]}");
@@ -50,7 +51,7 @@ namespace RpfExtractor
 
             if (subcommand == null)
             {
-                Error("No command specified. Use 'list' or 'extract'.");
+                Error("No command specified. Use 'list', 'extract', or 'list-textures'.");
                 PrintUsage();
                 return 1;
             }
@@ -102,6 +103,7 @@ namespace RpfExtractor
             {
                 "list" => RunList(rpfman, subArgs),
                 "extract" => RunExtract(rpfman, subArgs),
+                "list-textures" => RunListTextures(rpfman, subArgs),
                 _ => 1
             };
         }
@@ -320,6 +322,139 @@ namespace RpfExtractor
             return failed > 0 ? 2 : 0;
         }
 
+        // ─── LIST-TEXTURES ────────────────────────────────────────────────
+
+        static int RunListTextures(RpfManager rpfman, string[] args)
+        {
+            string pattern = null;
+            var rpfFilters = new List<string>();
+            string outputPath = null;
+
+            for (int i = 0; i < args.Length; i++)
+            {
+                switch (args[i])
+                {
+                    case "--pattern":
+                    case "-p":
+                        if (i + 1 < args.Length) pattern = args[++i];
+                        break;
+                    case "--rpf":
+                        if (i + 1 < args.Length) rpfFilters.Add(args[++i].ToLowerInvariant());
+                        break;
+                    case "--output":
+                    case "-o":
+                        if (i + 1 < args.Length) outputPath = args[++i];
+                        break;
+                    default:
+                        Error($"Unknown list-textures option: {args[i]}");
+                        return 1;
+                }
+            }
+
+            // Collect all .ytd entries
+            Regex globRegex = pattern != null ? GlobToRegex(pattern) : GlobToRegex("*.ytd");
+            var entries = CollectEntries(rpfman, globRegex, rpfFilters);
+
+            // Filter to only .ytd resource files
+            var ytdEntries = entries
+                .Where(e => e.NameLower.EndsWith(".ytd") && e is RpfResourceFileEntry)
+                .ToList();
+
+            Info($"Found {ytdEntries.Count} .ytd files to scan...");
+
+            var index = new Dictionary<string, List<string>>();
+            int scanned = 0;
+            int failed = 0;
+
+            foreach (var fentry in ytdEntries)
+            {
+                try
+                {
+                    byte[] data = fentry.File.ExtractFile(fentry);
+                    if (data == null)
+                    {
+                        failed++;
+                        Error($"ExtractFile returned null: {fentry.Path}");
+                        continue;
+                    }
+
+                    var ytd = new CodeWalker.GameFiles.YtdFile();
+                    ytd.Load(data, fentry);
+
+                    var texNames = new List<string>();
+                    if (ytd.TextureDict?.Textures?.data_items != null)
+                    {
+                        foreach (var tex in ytd.TextureDict.Textures.data_items)
+                        {
+                            if (!string.IsNullOrEmpty(tex.Name))
+                                texNames.Add(tex.Name);
+                        }
+                    }
+
+                    if (texNames.Count > 0)
+                    {
+                        texNames.Sort(StringComparer.OrdinalIgnoreCase);
+                        index[fentry.Path] = texNames;
+                    }
+
+                    scanned++;
+                    if (scanned % 100 == 0)
+                        Info($"  Scanned {scanned}/{ytdEntries.Count}...");
+                }
+                catch (Exception ex)
+                {
+                    failed++;
+                    Error($"Failed to parse {fentry.Path}: {ex.Message}");
+                }
+            }
+
+            Info($"Scanned {scanned} YTD files ({index.Count} with textures, {failed} failed).");
+
+            // Build JSON output
+            var sortedKeys = index.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToList();
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("{");
+            sb.AppendLine("  \"version\": 1,");
+            sb.AppendLine($"  \"ytdCount\": {index.Count},");
+            sb.AppendLine($"  \"textureCount\": {index.Values.Sum(v => v.Count)},");
+            sb.AppendLine("  \"entries\": {");
+
+            for (int i = 0; i < sortedKeys.Count; i++)
+            {
+                var key = sortedKeys[i];
+                var names = index[key];
+                sb.Append($"    {JsonEscape(key)}: [");
+                sb.Append(string.Join(", ", names.Select(n => JsonEscape(n))));
+                sb.Append(i < sortedKeys.Count - 1 ? "]," : "]");
+                sb.AppendLine();
+            }
+
+            sb.AppendLine("  }");
+            sb.Append("}");
+
+            string json = sb.ToString();
+
+            if (outputPath != null)
+            {
+                string dir = Path.GetDirectoryName(outputPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+                File.WriteAllText(outputPath, json);
+                Info($"Written to {outputPath}");
+            }
+            else
+            {
+                Console.WriteLine(json);
+            }
+
+            return failed > 0 ? 2 : 0;
+        }
+
+        static string JsonEscape(string s)
+        {
+            return "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+        }
+
         // ─── Helpers ────────────────────────────────────────────────────
 
         static List<RpfFileEntry> CollectEntries(RpfManager rpfman, Regex globRegex, List<string> rpfFilters)
@@ -394,6 +529,11 @@ COMMANDS:
     --rpf <name>           Restrict to specific RPF archive (repeatable)
     --json                 Output as JSON array (default: TSV)
 
+  list-textures          List texture names inside .ytd files
+    --pattern, -p <glob>   Filter YTD by filename glob (default: *.ytd)
+    --rpf <name>           Restrict to specific RPF archive (repeatable)
+    --output, -o <file>    Write JSON to file (default: stdout)
+
   extract                Extract files from RPF archives
     --output, -o <dir>     (required) Output directory (auto-created)
     --pattern, -p <glob>   Extract files matching filename glob
@@ -426,7 +566,13 @@ EXAMPLES:
   RpfExtractor -g ""C:\GTA V"" extract -o ./out -p ""*.ymap"" --dry-run
 
   # Extract without resource headers (for raw data inspection)
-  RpfExtractor -g ""C:\GTA V"" extract -o ./raw --uncompressed ""x64a.rpf\model.ydr""");
+  RpfExtractor -g ""C:\GTA V"" extract -o ./raw --uncompressed ""x64a.rpf\model.ydr""
+
+  # Build texture index for all vehicle YTDs
+  RpfExtractor -g ""C:\GTA V"" list-textures -o texture-index.json
+
+  # List textures only in vehicles.rpf
+  RpfExtractor -g ""C:\GTA V"" list-textures --rpf vehicles.rpf");
         }
     }
 }

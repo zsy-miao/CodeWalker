@@ -209,10 +209,10 @@ namespace VehicleExtractor
                 {
                     var modelNameLower = name.ToLowerInvariant();
                     var modelHash = JenkHash.GenHash(modelNameLower);
-                    var modelHashHi = JenkHash.GenHash(modelNameLower + "_hi");
 
-                    // Try hi-def first
-                    var yft = gfc.GetYft(modelHashHi) ?? gfc.GetYft(modelHash);
+                    // Use standard model (contains full LOD hierarchy).
+                    // _hi variants are Enhanced Edition overlay assets without complete LODs.
+                    var yft = gfc.GetYft(modelHash);
 
                     // Pump content thread to load the file
                     for (int i = 0; i < 5000 && (yft == null || !yft.Loaded); i++)
@@ -221,7 +221,7 @@ namespace VehicleExtractor
                         Thread.Sleep(1);
                         if (yft == null)
                         {
-                            yft = gfc.GetYft(modelHashHi) ?? gfc.GetYft(modelHash);
+                            yft = gfc.GetYft(modelHash);
                         }
                     }
 

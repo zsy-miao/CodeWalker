@@ -247,7 +247,7 @@ output/
   },
 
   "fragmentHeader": {
-    "name": "pack:/adder_hi",
+    "name": "pack:/adder",
     "boundingSphereCenter": [0, 0.075, 0.049],
     "boundingSphereRadius": 2.439,
     "gravityFactor": 1.0,

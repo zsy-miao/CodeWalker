@@ -17,6 +17,8 @@ namespace CodeWalker.GameFiles
         public FragmentHeaderExport FragmentHeader;
         public HandlingExport Handling;
         public LightExport[] Lights;
+        public CarColsLightSettingsExport CarColsLights;
+        public SirenSettingsExport SirenSettings;
         public TextureEntry[] Textures;
     }
 
@@ -25,6 +27,7 @@ namespace CodeWalker.GameFiles
         // Identity
         public string ModelName;
         public string TxdName;
+        public string TxdParentName;
         public string HandlingId;
         public string GameName;
         public string VehicleMakeName;
@@ -214,6 +217,7 @@ namespace CodeWalker.GameFiles
         public string Format;
         public int MipLevels;
         public string RelativePath;
+        public string Source;
     }
 
     public class HandlingExport
@@ -297,11 +301,124 @@ namespace CodeWalker.GameFiles
         public Dictionary<string, object> Data;
     }
 
+    public class CarColsLightSettingsExport
+    {
+        public byte Id;
+        public string Name;
+        public VehicleLightExport HeadLight;
+        public VehicleLightExport TailLight;
+        public VehicleLightExport Indicator;
+        public VehicleLightExport ReversingLight;
+        public VehicleCoronaExport HeadLightCorona;
+        public VehicleCoronaExport TailLightCorona;
+        public VehicleCoronaExport TailLightMiddleCorona;
+        public VehicleCoronaExport RearIndicatorCorona;
+        public VehicleCoronaExport FrontIndicatorCorona;
+        public VehicleCoronaExport ReversingLightCorona;
+    }
+
+    public class VehicleLightExport
+    {
+        public float Intensity;
+        public float FalloffMax;
+        public float FalloffExponent;
+        public float InnerConeAngle;
+        public float OuterConeAngle;
+        public bool EmmissiveBoost;
+        public string Color;
+        public string TextureName;
+        public bool MirrorTexture;
+    }
+
+    public class VehicleCoronaExport
+    {
+        public float Size;
+        public float SizeFar;
+        public float Intensity;
+        public float IntensityFar;
+        public string Color;
+        public byte NumCoronas;
+        public byte DistBetweenCoronas;
+        public byte DistBetweenCoronasFar;
+        public float XRotation;
+        public float YRotation;
+        public float ZRotation;
+        public float ZBias;
+        public bool PullCoronaIn;
+    }
+
+    public class SirenSettingsExport
+    {
+        public byte Id;
+        public string Name;
+        public float TimeMultiplier;
+        public float LightFalloffMax;
+        public float LightFalloffExponent;
+        public float LightInnerConeAngle;
+        public float LightOuterConeAngle;
+        public float LightOffset;
+        public string TextureName;
+        public uint SequencerBpm;
+        public SirenSequencerExport LeftHeadLight;
+        public SirenSequencerExport RightHeadLight;
+        public SirenSequencerExport LeftTailLight;
+        public SirenSequencerExport RightTailLight;
+        public byte LeftHeadLightMultiples;
+        public byte RightHeadLightMultiples;
+        public byte LeftTailLightMultiples;
+        public byte RightTailLightMultiples;
+        public bool UseRealLights;
+        public SirenLightExport[] Sirens;
+    }
+
+    public class SirenSequencerExport
+    {
+        public uint Sequencer;
+    }
+
+    public class SirenLightExport
+    {
+        public SirenRotationExport Rotation;
+        public SirenRotationExport Flashiness;
+        public SirenCoronaExport Corona;
+        public string Color;
+        public float Intensity;
+        public byte LightGroup;
+        public bool Rotate;
+        public bool Scale;
+        public byte ScaleFactor;
+        public bool Flash;
+        public bool Light;
+        public bool SpotLight;
+        public bool CastShadows;
+    }
+
+    public class SirenRotationExport
+    {
+        public float Delta;
+        public float Start;
+        public float Speed;
+        public uint Sequencer;
+        public byte Multiples;
+        public bool Direction;
+        public bool SyncToBpm;
+    }
+
+    public class SirenCoronaExport
+    {
+        public float Intensity;
+        public float Size;
+        public float Pull;
+        public bool FaceCamera;
+    }
+
     #endregion
 
     public static class VehicleDataExtractor
     {
-        public static VehicleExportData Extract(VehicleInitData initData, YftFile yft, CVehicleModelInfoVariation_418053801 carVar = null, CHandlingDataItem handling = null)
+        public static VehicleExportData Extract(VehicleInitData initData, YftFile yft,
+            CVehicleModelInfoVariation_418053801 carVar = null, CHandlingDataItem handling = null,
+            vehicleLightSettings carColsLights = null, sirenSettings sirenData = null)
         {
             var data = new VehicleExportData();
 
@@ -327,6 +444,12 @@ namespace CodeWalker.GameFiles
                 }
             }
 
+            if (carColsLights != null)
+                data.CarColsLights = ExtractCarColsLights(carColsLights);
+
+            if (sirenData != null)
+                data.SirenSettings = ExtractSirenSettings(sirenData);
+
             return data;
         }
 
@@ -335,53 +458,87 @@ namespace CodeWalker.GameFiles
             return YftXml.GetXml(yft);
         }
 
-        public static TextureEntry[] ExportTextures(YftFile yft, string outputDir)
+        public static TextureEntry[] ExportTextures(YftFile yft, string outputDir,
+            YtdFile externalYtd = null, string externalYtdName = null)
         {
             var entries = new List<TextureEntry>();
-            var drawable = yft?.Fragment?.Drawable;
-            if (drawable?.ShaderGroup?.TextureDictionary?.Textures?.data_items == null)
-                return entries.ToArray();
+            var exportedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             var texDir = Path.Combine(outputDir, "textures");
             Directory.CreateDirectory(texDir);
 
-            foreach (var tex in drawable.ShaderGroup.TextureDictionary.Textures.data_items)
+            // Export embedded textures from .yft
+            var drawable = yft?.Fragment?.Drawable;
+            if (drawable?.ShaderGroup?.TextureDictionary?.Textures?.data_items != null)
             {
-                if (tex == null) continue;
-                try
+                foreach (var tex in drawable.ShaderGroup.TextureDictionary.Textures.data_items)
                 {
-                    var dds = DDSIO.GetDDSFile(tex);
-                    var filename = (tex.Name ?? "unknown") + ".dds";
-                    var filepath = Path.Combine(texDir, filename);
-                    File.WriteAllBytes(filepath, dds);
-
-                    entries.Add(new TextureEntry
+                    var entry = ExportSingleTexture(tex, texDir, "embedded");
+                    if (entry != null)
                     {
-                        Name = tex.Name,
-                        Width = tex.Width,
-                        Height = tex.Height,
-                        Format = tex.Format.ToString(),
-                        MipLevels = tex.Levels,
-                        RelativePath = "textures/" + filename,
-                    });
+                        entries.Add(entry);
+                        exportedNames.Add(entry.Name);
+                    }
                 }
-                catch { }
+            }
+
+            // Export external YTD textures
+            if (externalYtd?.TextureDict?.Textures?.data_items != null)
+            {
+                var source = externalYtdName ?? "external.ytd";
+                foreach (var tex in externalYtd.TextureDict.Textures.data_items)
+                {
+                    if (tex == null) continue;
+                    if (exportedNames.Contains(tex.Name ?? "")) continue;
+                    var entry = ExportSingleTexture(tex, texDir, source);
+                    if (entry != null)
+                    {
+                        entries.Add(entry);
+                        exportedNames.Add(entry.Name);
+                    }
+                }
             }
 
             return entries.ToArray();
+        }
+
+        private static TextureEntry ExportSingleTexture(Texture tex, string texDir, string source)
+        {
+            if (tex == null) return null;
+            try
+            {
+                var dds = DDSIO.GetDDSFile(tex);
+                var filename = (tex.Name ?? "unknown") + ".dds";
+                var filepath = Path.Combine(texDir, filename);
+                File.WriteAllBytes(filepath, dds);
+
+                return new TextureEntry
+                {
+                    Name = tex.Name,
+                    Width = tex.Width,
+                    Height = tex.Height,
+                    Format = tex.Format.ToString(),
+                    MipLevels = tex.Levels,
+                    RelativePath = "textures/" + filename,
+                    Source = source,
+                };
+            }
+            catch { return null; }
         }
 
         public static string ToJson(VehicleExportData data, bool prettyPrint = true)
         {
             var jw = new JsonWriter(prettyPrint);
             jw.BeginObject();
-            jw.KeyValue("schemaVersion", 3);
+            jw.KeyValue("schemaVersion", 4);
 
             WriteGameConfig(jw, data.GameConfig);
             WriteCarVariations(jw, data.CarVariations);
             WriteFragmentHeader(jw, data.FragmentHeader);
             WriteHandling(jw, data.Handling);
             WriteLights(jw, data.Lights);
+            WriteCarColsLights(jw, data.CarColsLights);
+            WriteSirenSettings(jw, data.SirenSettings);
             WriteTextures(jw, data.Textures);
 
             jw.EndObject();
@@ -636,6 +793,160 @@ namespace CodeWalker.GameFiles
 
         #endregion
 
+        #region CarCols Light Settings Extraction
+
+        private static CarColsLightSettingsExport ExtractCarColsLights(vehicleLightSettings ls)
+        {
+            return new CarColsLightSettingsExport
+            {
+                Id = ls.id,
+                Name = ls.name,
+                HeadLight = ExtractVehicleLight(ls.headLight),
+                TailLight = ExtractVehicleLight(ls.tailLight),
+                Indicator = ExtractVehicleLight(ls.indicator),
+                ReversingLight = ExtractVehicleLight(ls.reversingLight),
+                HeadLightCorona = ExtractVehicleCorona(ls.headLightCorona),
+                TailLightCorona = ExtractVehicleCorona(ls.tailLightCorona),
+                TailLightMiddleCorona = ExtractVehicleCorona(ls.tailLightMiddleCorona),
+                RearIndicatorCorona = ExtractVehicleCorona(ls.rearIndicatorCorona),
+                FrontIndicatorCorona = ExtractVehicleCorona(ls.frontIndicatorCorona),
+                ReversingLightCorona = ExtractVehicleCorona(ls.reversingLightCorona),
+            };
+        }
+
+        private static VehicleLightExport ExtractVehicleLight(vehicleLight vl)
+        {
+            if (vl == null) return null;
+            return new VehicleLightExport
+            {
+                Intensity = vl.intensity,
+                FalloffMax = vl.falloffMax,
+                FalloffExponent = vl.falloffExponent,
+                InnerConeAngle = vl.innerConeAngle,
+                OuterConeAngle = vl.outerConeAngle,
+                EmmissiveBoost = vl.emmissiveBoost,
+                Color = "0x" + vl.color.ToString("X8"),
+                TextureName = vl.textureName.ToString(),
+                MirrorTexture = vl.mirrorTexture,
+            };
+        }
+
+        private static VehicleCoronaExport ExtractVehicleCorona(vehicleCorona vc)
+        {
+            if (vc == null) return null;
+            return new VehicleCoronaExport
+            {
+                Size = vc.size,
+                SizeFar = vc.size_far,
+                Intensity = vc.intensity,
+                IntensityFar = vc.intensity_far,
+                Color = "0x" + vc.color.ToString("X8"),
+                NumCoronas = vc.numCoronas,
+                DistBetweenCoronas = vc.distBetweenCoronas,
+                DistBetweenCoronasFar = vc.distBetweenCoronas_far,
+                XRotation = vc.xRotation,
+                YRotation = vc.yRotation,
+                ZRotation = vc.zRotation,
+                ZBias = vc.zBias,
+                PullCoronaIn = vc.pullCoronaIn,
+            };
+        }
+
+        #endregion
+
+        #region Siren Settings Extraction
+
+        private static SirenSettingsExport ExtractSirenSettings(sirenSettings ss)
+        {
+            var export = new SirenSettingsExport
+            {
+                Id = ss.id,
+                Name = ss.name,
+                TimeMultiplier = ss.timeMultiplier,
+                LightFalloffMax = ss.lightFalloffMax,
+                LightFalloffExponent = ss.lightFalloffExponent,
+                LightInnerConeAngle = ss.lightInnerConeAngle,
+                LightOuterConeAngle = ss.lightOuterConeAngle,
+                LightOffset = ss.lightOffset,
+                TextureName = ss.textureName.ToString(),
+                SequencerBpm = ss.sequencerBpm,
+                LeftHeadLight = ExtractSirenSequencer(ss.leftHeadLight),
+                RightHeadLight = ExtractSirenSequencer(ss.rightHeadLight),
+                LeftTailLight = ExtractSirenSequencer(ss.leftTailLight),
+                RightTailLight = ExtractSirenSequencer(ss.rightTailLight),
+                LeftHeadLightMultiples = ss.leftHeadLightMultiples,
+                RightHeadLightMultiples = ss.rightHeadLightMultiples,
+                LeftTailLightMultiples = ss.leftTailLightMultiples,
+                RightTailLightMultiples = ss.rightTailLightMultiples,
+                UseRealLights = ss.useRealLights,
+            };
+
+            if (ss.sirens != null)
+            {
+                export.Sirens = new SirenLightExport[ss.sirens.Length];
+                for (int i = 0; i < ss.sirens.Length; i++)
+                    export.Sirens[i] = ExtractSirenLight(ss.sirens[i]);
+            }
+
+            return export;
+        }
+
+        private static SirenSequencerExport ExtractSirenSequencer(sirenSettings_188820339 seq)
+        {
+            if (seq == null) return null;
+            return new SirenSequencerExport { Sequencer = seq.sequencer };
+        }
+
+        private static SirenLightExport ExtractSirenLight(sirenLight sl)
+        {
+            if (sl == null) return null;
+            return new SirenLightExport
+            {
+                Rotation = ExtractSirenRotation(sl.rotation),
+                Flashiness = ExtractSirenRotation(sl.flashiness),
+                Corona = ExtractSirenCorona(sl.corona),
+                Color = "0x" + sl.color.ToString("X8"),
+                Intensity = sl.intensity,
+                LightGroup = sl.lightGroup,
+                Rotate = sl.rotate,
+                Scale = sl.scale,
+                ScaleFactor = sl.scaleFactor,
+                Flash = sl.flash,
+                Light = sl.light,
+                SpotLight = sl.spotLight,
+                CastShadows = sl.castShadows,
+            };
+        }
+
+        private static SirenRotationExport ExtractSirenRotation(sirenLight_1356743507 rot)
+        {
+            if (rot == null) return null;
+            return new SirenRotationExport
+            {
+                Delta = rot.delta,
+                Start = rot.start,
+                Speed = rot.speed,
+                Sequencer = rot.sequencer,
+                Multiples = rot.multiples,
+                Direction = rot.direction,
+                SyncToBpm = rot.syncToBpm,
+            };
+        }
+
+        private static SirenCoronaExport ExtractSirenCorona(sirenCorona sc)
+        {
+            if (sc == null) return null;
+            return new SirenCoronaExport
+            {
+                Intensity = sc.intensity,
+                Size = sc.size,
+                Pull = sc.pull,
+                FaceCamera = sc.faceCamera,
+            };
+        }
+
+        #endregion
+
         #region Handling Extraction
 
         private static HandlingExport ExtractHandling(CHandlingDataItem h)
@@ -737,6 +1048,7 @@ namespace CodeWalker.GameFiles
             // Identity
             jw.KeyValue("modelName", c.ModelName);
             jw.KeyValue("txdName", c.TxdName);
+            jw.KeyValue("txdParentName", c.TxdParentName);
             jw.KeyValue("handlingId", c.HandlingId);
             jw.KeyValue("gameName", c.GameName);
             jw.KeyValue("vehicleMakeName", c.VehicleMakeName);
@@ -1109,6 +1421,157 @@ namespace CodeWalker.GameFiles
             jw.EndArray();
         }
 
+        private static void WriteCarColsLights(JsonWriter jw, CarColsLightSettingsExport cls)
+        {
+            if (cls == null) { jw.KeyValue("carColsLights", (string)null); return; }
+            jw.Key("carColsLights");
+            jw.BeginObject();
+            jw.KeyValue("id", cls.Id);
+            jw.KeyValue("name", cls.Name);
+            WriteVehicleLight(jw, "headLight", cls.HeadLight);
+            WriteVehicleLight(jw, "tailLight", cls.TailLight);
+            WriteVehicleLight(jw, "indicator", cls.Indicator);
+            WriteVehicleLight(jw, "reversingLight", cls.ReversingLight);
+            WriteVehicleCorona(jw, "headLightCorona", cls.HeadLightCorona);
+            WriteVehicleCorona(jw, "tailLightCorona", cls.TailLightCorona);
+            WriteVehicleCorona(jw, "tailLightMiddleCorona", cls.TailLightMiddleCorona);
+            WriteVehicleCorona(jw, "rearIndicatorCorona", cls.RearIndicatorCorona);
+            WriteVehicleCorona(jw, "frontIndicatorCorona", cls.FrontIndicatorCorona);
+            WriteVehicleCorona(jw, "reversingLightCorona", cls.ReversingLightCorona);
+            jw.EndObject();
+        }
+
+        private static void WriteVehicleLight(JsonWriter jw, string key, VehicleLightExport vl)
+        {
+            if (vl == null) { jw.KeyValue(key, (string)null); return; }
+            jw.Key(key);
+            jw.BeginObject();
+            jw.KeyValue("intensity", vl.Intensity);
+            jw.KeyValue("falloffMax", vl.FalloffMax);
+            jw.KeyValue("falloffExponent", vl.FalloffExponent);
+            jw.KeyValue("innerConeAngle", vl.InnerConeAngle);
+            jw.KeyValue("outerConeAngle", vl.OuterConeAngle);
+            jw.KeyValue("emmissiveBoost", vl.EmmissiveBoost);
+            jw.KeyValue("color", vl.Color);
+            jw.KeyValue("textureName", vl.TextureName);
+            jw.KeyValue("mirrorTexture", vl.MirrorTexture);
+            jw.EndObject();
+        }
+
+        private static void WriteVehicleCorona(JsonWriter jw, string key, VehicleCoronaExport vc)
+        {
+            if (vc == null) { jw.KeyValue(key, (string)null); return; }
+            jw.Key(key);
+            jw.BeginObject();
+            jw.KeyValue("size", vc.Size);
+            jw.KeyValue("sizeFar", vc.SizeFar);
+            jw.KeyValue("intensity", vc.Intensity);
+            jw.KeyValue("intensityFar", vc.IntensityFar);
+            jw.KeyValue("color", vc.Color);
+            jw.KeyValue("numCoronas", vc.NumCoronas);
+            jw.KeyValue("distBetweenCoronas", vc.DistBetweenCoronas);
+            jw.KeyValue("distBetweenCoronasFar", vc.DistBetweenCoronasFar);
+            jw.KeyValue("xRotation", vc.XRotation);
+            jw.KeyValue("yRotation", vc.YRotation);
+            jw.KeyValue("zRotation", vc.ZRotation);
+            jw.KeyValue("zBias", vc.ZBias);
+            jw.KeyValue("pullCoronaIn", vc.PullCoronaIn);
+            jw.EndObject();
+        }
+
+        private static void WriteSirenSettings(JsonWriter jw, SirenSettingsExport ss)
+        {
+            if (ss == null) { jw.KeyValue("sirenSettings", (string)null); return; }
+            jw.Key("sirenSettings");
+            jw.BeginObject();
+            jw.KeyValue("id", ss.Id);
+            jw.KeyValue("name", ss.Name);
+            jw.KeyValue("timeMultiplier", ss.TimeMultiplier);
+            jw.KeyValue("lightFalloffMax", ss.LightFalloffMax);
+            jw.KeyValue("lightFalloffExponent", ss.LightFalloffExponent);
+            jw.KeyValue("lightInnerConeAngle", ss.LightInnerConeAngle);
+            jw.KeyValue("lightOuterConeAngle", ss.LightOuterConeAngle);
+            jw.KeyValue("lightOffset", ss.LightOffset);
+            jw.KeyValue("textureName", ss.TextureName);
+            jw.KeyValue("sequencerBpm", (int)ss.SequencerBpm);
+            WriteSirenSequencer(jw, "leftHeadLight", ss.LeftHeadLight);
+            WriteSirenSequencer(jw, "rightHeadLight", ss.RightHeadLight);
+            WriteSirenSequencer(jw, "leftTailLight", ss.LeftTailLight);
+            WriteSirenSequencer(jw, "rightTailLight", ss.RightTailLight);
+            jw.KeyValue("leftHeadLightMultiples", ss.LeftHeadLightMultiples);
+            jw.KeyValue("rightHeadLightMultiples", ss.RightHeadLightMultiples);
+            jw.KeyValue("leftTailLightMultiples", ss.LeftTailLightMultiples);
+            jw.KeyValue("rightTailLightMultiples", ss.RightTailLightMultiples);
+            jw.KeyValue("useRealLights", ss.UseRealLights);
+
+            if (ss.Sirens == null)
+            {
+                jw.KeyValue("sirens", (string)null);
+            }
+            else
+            {
+                jw.Key("sirens");
+                jw.BeginArray();
+                foreach (var sl in ss.Sirens)
+                {
+                    jw.BeginObject();
+                    WriteSirenRotation(jw, "rotation", sl.Rotation);
+                    WriteSirenRotation(jw, "flashiness", sl.Flashiness);
+                    WriteSirenCorona(jw, "corona", sl.Corona);
+                    jw.KeyValue("color", sl.Color);
+                    jw.KeyValue("intensity", sl.Intensity);
+                    jw.KeyValue("lightGroup", sl.LightGroup);
+                    jw.KeyValue("rotate", sl.Rotate);
+                    jw.KeyValue("scale", sl.Scale);
+                    jw.KeyValue("scaleFactor", sl.ScaleFactor);
+                    jw.KeyValue("flash", sl.Flash);
+                    jw.KeyValue("light", sl.Light);
+                    jw.KeyValue("spotLight", sl.SpotLight);
+                    jw.KeyValue("castShadows", sl.CastShadows);
+                    jw.EndObject();
+                }
+                jw.EndArray();
+            }
+
+            jw.EndObject();
+        }
+
+        private static void WriteSirenSequencer(JsonWriter jw, string key, SirenSequencerExport seq)
+        {
+            if (seq == null) { jw.KeyValue(key, (string)null); return; }
+            jw.Key(key);
+            jw.BeginObject();
+            jw.KeyValue("sequencer", (long)seq.Sequencer);
+            jw.EndObject();
+        }
+
+        private static void WriteSirenRotation(JsonWriter jw, string key, SirenRotationExport rot)
+        {
+            if (rot == null) { jw.KeyValue(key, (string)null); return; }
+            jw.Key(key);
+            jw.BeginObject();
+            jw.KeyValue("delta", rot.Delta);
+            jw.KeyValue("start", rot.Start);
+            jw.KeyValue("speed", rot.Speed);
+            jw.KeyValue("sequencer", (long)rot.Sequencer);
+            jw.KeyValue("multiples", rot.Multiples);
+            jw.KeyValue("direction", rot.Direction);
+            jw.KeyValue("syncToBpm", rot.SyncToBpm);
+            jw.EndObject();
+        }
+
+        private static void WriteSirenCorona(JsonWriter jw, string key, SirenCoronaExport sc)
+        {
+            if (sc == null) { jw.KeyValue(key, (string)null); return; }
+            jw.Key(key);
+            jw.BeginObject();
+            jw.KeyValue("intensity", sc.Intensity);
+            jw.KeyValue("size", sc.Size);
+            jw.KeyValue("pull", sc.Pull);
+            jw.KeyValue("faceCamera", sc.FaceCamera);
+            jw.EndObject();
+        }
+
         private static void WriteTextures(JsonWriter jw, TextureEntry[] textures)
         {
             if (textures == null) return;
@@ -1123,6 +1586,7 @@ namespace CodeWalker.GameFiles
                 jw.KeyValue("format", t.Format);
                 jw.KeyValue("mipLevels", t.MipLevels);
                 jw.KeyValue("relativePath", t.RelativePath);
+                jw.KeyValue("source", t.Source);
                 jw.EndObject();
             }
             jw.EndArray();

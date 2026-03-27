@@ -85,6 +85,8 @@ namespace CodeWalker.GameFiles
         public Dictionary<MetaHash, VehicleInitData> VehiclesInitDict { get; set; }
         public Dictionary<MetaHash, CVehicleModelInfoVariation_418053801> CarVariationsDict { get; set; }
         public Dictionary<string, CHandlingDataItem> HandlingDataDict { get; set; }
+        public Dictionary<byte, vehicleLightSettings> CarColsLightsDict { get; set; }
+        public Dictionary<byte, sirenSettings> CarColsSirensDict { get; set; }
         public Dictionary<MetaHash, CPedModelInfo__InitData> PedsInitDict { get; set; }
         public Dictionary<MetaHash, PedFile> PedVariationsDict { get; set; }
         public Dictionary<MetaHash, Dictionary<MetaHash, RpfFileEntry>> PedDrawableDicts { get; set; }
@@ -1612,6 +1614,24 @@ namespace CodeWalker.GameFiles
             VehiclesInitDict = allVehicles;
             CarVariationsDict = allCarVariationsDict;
             HandlingDataDict = allHandlingData;
+
+            var lightsDict = new Dictionary<byte, vehicleLightSettings>();
+            var sirensDict = new Dictionary<byte, sirenSettings>();
+            foreach (var cf in allCarCols)
+            {
+                if (cf.VehicleModelInfo?.Lights != null)
+                {
+                    foreach (var ls in cf.VehicleModelInfo.Lights)
+                        lightsDict[ls.id] = ls;
+                }
+                if (cf.VehicleModelInfo?.Sirens != null)
+                {
+                    foreach (var ss in cf.VehicleModelInfo.Sirens)
+                        sirensDict[ss.id] = ss;
+                }
+            }
+            CarColsLightsDict = lightsDict;
+            CarColsSirensDict = sirensDict;
 
         }
 

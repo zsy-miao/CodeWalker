@@ -245,8 +245,17 @@ namespace VehicleExtractor
                         Log(quiet, $"  WARNING: No handling data for handlingId '{vid.handlingId}'");
                     }
 
+                    // Lookup carcols light settings and siren settings
+                    vehicleLightSettings carColsLights = null;
+                    sirenSettings sirenData = null;
+                    if (carVar != null)
+                    {
+                        gfc.CarColsLightsDict?.TryGetValue((byte)carVar.lightSettings, out carColsLights);
+                        gfc.CarColsSirensDict?.TryGetValue((byte)carVar.sirenSettings, out sirenData);
+                    }
+
                     // Extract data
-                    var data = VehicleDataExtractor.Extract(vid, yft, carVar, handlingData);
+                    var data = VehicleDataExtractor.Extract(vid, yft, carVar, handlingData, carColsLights, sirenData);
 
                     if (format == "full" && !toStdout)
                     {
@@ -257,8 +266,26 @@ namespace VehicleExtractor
                         // Export textures (unless skipped)
                         if (!noTextures)
                         {
-                            data.Textures = VehicleDataExtractor.ExportTextures(yft, vehicleDir);
+                            var txdName = vid.txdName?.ToLowerInvariant() ?? modelNameLower;
+                            var txdHash = JenkHash.GenHash(txdName);
+                            YtdFile externalYtd = gfc.GetYtd(txdHash);
+                            for (int w = 0; w < 5000 && (externalYtd != null && !externalYtd.Loaded); w++)
+                            {
+                                gfc.ContentThreadProc();
+                                Thread.Sleep(1);
+                            }
+                            if (externalYtd != null && !externalYtd.Loaded) externalYtd = null;
+
+                            data.Textures = VehicleDataExtractor.ExportTextures(yft, vehicleDir, externalYtd, txdName + ".ytd");
                             Log(quiet, $"  Exported {data.Textures.Length} textures");
+
+                            // Fill txdParentName
+                            var parentHash = gfc.TryGetParentYtdHash(txdHash);
+                            if (parentHash != 0 && data.GameConfig != null)
+                            {
+                                var parentName = JenkIndex.TryGetString(parentHash);
+                                data.GameConfig.TxdParentName = string.IsNullOrEmpty(parentName) ? ("0x" + parentHash.ToString("X8")) : parentName;
+                            }
                         }
 
                         // Write vehicle.json
